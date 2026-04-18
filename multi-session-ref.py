@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,8 +28,24 @@ from supabase import Client, create_client
 # ---------------------------------------------------------------------------
 ROOT = Path(__file__).resolve().parents[2]
 ENV_PATH = ROOT / ".env"
-LOG_DIR = ROOT / "logs"
-LOG_DIR.mkdir(parents=True, exist_ok=True)
+DEFAULT_LOG_DIR = ROOT / "logs"
+FALLBACK_LOG_DIR = Path(tempfile.gettempdir()) / "multi-session-rag-logs"
+
+
+def _ensure_writable_dir(candidates: list[Path]) -> Path:
+    for directory in candidates:
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            test_file = directory / ".write_test"
+            test_file.write_text("ok", encoding="utf-8")
+            test_file.unlink(missing_ok=True)
+            return directory
+        except Exception:  # noqa: BLE001
+            continue
+    return Path(tempfile.gettempdir())
+
+
+LOG_DIR = _ensure_writable_dir([DEFAULT_LOG_DIR, FALLBACK_LOG_DIR])
 LOG_FILE = LOG_DIR / f"chatbot_{datetime.now():%Y%m%d}.log"
 
 load_dotenv(ENV_PATH, override=False)
@@ -39,16 +56,21 @@ for _name in ("httpx", "httpcore", "urllib3", "openai", "langchain", "langchain_
 logging.basicConfig(
     level=logging.WARNING,
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
-    handlers=[
-        logging.FileHandler(LOG_FILE, encoding="utf-8"),
-        logging.StreamHandler(),
-    ],
+    handlers=[logging.StreamHandler()],
 )
 log = logging.getLogger("multi_session_rag")
+try:
+    log.addHandler(logging.FileHandler(LOG_FILE, encoding="utf-8"))
+except Exception as e:  # noqa: BLE001
+    log.warning("File logging unavailable, console only: %s", e)
 
 
 def _env(name: str) -> str:
-    return (os.getenv(name) or "").strip()
+    try:
+        secret_value = st.secrets.get(name, "")
+    except Exception:  # noqa: BLE001
+        secret_value = ""
+    return (secret_value or os.getenv(name) or "").strip()
 
 
 SUPABASE_URL = _env("SUPABASE_URL")
@@ -234,7 +256,7 @@ def process_pdfs_to_supabase(
     for uf in uploaded_files:
         name = getattr(uf, "name", "document.pdf") or "document.pdf"
         data = uf.getvalue()
-        tmp_dir = ROOT / "7.MultiService" / "code" / "_tmp_uploads"
+        tmp_dir = Path(tempfile.gettempdir()) / "multi-session-rag-uploads"
         tmp_dir.mkdir(parents=True, exist_ok=True)
         tmp_path = tmp_dir / f"{uuid.uuid4().hex}_{name}"
         tmp_path.write_bytes(data)
