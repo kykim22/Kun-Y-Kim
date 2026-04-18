@@ -1,0 +1,15 @@
+# Streamlit Cloud / 멀티세션 RAG (multi-session-ref.py) 용
+# Python 3.11 권장 (Streamlit Cloud 기본과 호환)
+
+streamlit>=1.32.2,<2
+python-dotenv>=1.0.1,<2
+
+langchain>=0.3,<0.4
+langchain-core>=0.3,<0.4
+langchain-community>=0.3,<0.4
+langchain-openai>=0.2,<0.3
+langchain-text-splitters>=0.3,<0.4
+
+openai>=1.34,<2
+supabase>=2.0,<3
+pypdf>=4.2,<5
